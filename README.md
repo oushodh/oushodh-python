@@ -162,7 +162,7 @@ Match on the class or on `code`, never on `message`: the message is for people a
 | ----------------------- | ------ | ---------------------------------- |
 | `BadRequestError`       | 400    | `bad_request`                      |
 | `AuthenticationError`   | 401    | `unauthorized`                     |
-| `PermissionDeniedError` | 403    | `plan_expired` or `plan_limit`     |
+| `PermissionDeniedError` | 403    | `plan_expired`                     |
 | `NotFoundError`         | 404    | `not_found`                        |
 | `RateLimitError`        | 429    | `rate_limited` or `quota_exceeded` |
 | `InternalServerError`   | 5xx    | `internal`                         |
@@ -180,10 +180,10 @@ try:
 except NotFoundError:
     medicine = None  # No medicine has that ID.
 except PermissionDeniedError as error:
-    if error.code != "plan_limit":
+    if error.code != "plan_expired":
         raise
 
-    medicine = None  # The medicine is beyond the medicines your plan reads.
+    medicine = None  # The account has no active plan.
 ```
 
 ## Retries and rate limits
@@ -202,14 +202,16 @@ requests your account may make in a month. See [Rate limits](https://oushodh.dev
 
 Every route is a `GET`, so a retry is always safe.
 
-## Plan limits
+## Plans
 
-Developer reads the first 5,000 medicines and Team the first 20,000, in the order of their permanent number. Agency
-and Custom read all of them.
+Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
+requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows
+(Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence
+term: the API does not enforce it.
 
-Lists and search leave out the medicines beyond your plan's number. A lookup by ID of such a medicine answers
-`403 plan_limit`: the client raises a `PermissionDeniedError` with `code` `plan_limit`. An account with no active plan
-gets `403 plan_expired` on every call.
+An account with no active plan gets `403 plan_expired` on every call: the client raises a `PermissionDeniedError` with
+`code` `plan_expired`. The API no longer sends `403 plan_limit`: the code is deprecated and stays in the spec for one
+release.
 
 ## Configuration
 
