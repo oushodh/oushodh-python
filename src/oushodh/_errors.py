@@ -24,7 +24,7 @@ class AuthenticationError(OushodhError):
 
 
 class PermissionDeniedError(OushodhError):
-    """403 ``plan_expired`` or ``plan_limit``."""
+    """403 ``plan_expired``. The API no longer sends the deprecated ``plan_limit``."""
 
 
 class NotFoundError(OushodhError):
