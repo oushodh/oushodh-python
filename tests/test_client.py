@@ -37,7 +37,6 @@ def medicine(n: int, **extra: Any) -> dict[str, Any]:
         "strength": "500 mg",
         "generic_name": "Paracetamol",
         "manufacturer": None,
-        "source_url": None,
         "last_updated": "2026-11-09T15:27:34Z",
         "dgda_listed": True,
         "medicine_type": "allopathic",
