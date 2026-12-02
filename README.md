@@ -94,7 +94,7 @@ combine with each other and with `q`.
 
 - `generic`: medicines with that generic name, such as `"Paracetamol"`.
 - `form`: medicines in that dosage form, such as `"Tablet"`.
-- `manufacturer`: medicines of one manufacturer, by the integer ID that `manufacturer_id` gives.
+- `manufacturer`: medicines of one manufacturer, by the integer ID, the `id` of a medicine's `manufacturer`.
 
 ```python
 for medicine in client.medicines(generic="Paracetamol", form="Tablet", manufacturer=7):
@@ -132,8 +132,10 @@ for maker in client.manufacturers(limit=500):
 
 medicine = client.get_medicine("MED-012933")
 
-if medicine["manufacturer_id"] is not None:
-    maker = client.get_manufacturer(medicine["manufacturer_id"])
+maker = medicine["manufacturer"]  # the full manufacturer object, or None
+
+if maker is not None:
+    print(maker["id"], maker["name"])
 ```
 
 `name` is the name as the DGDA register spells it. `names` lists linked divisions and other spellings, each with a

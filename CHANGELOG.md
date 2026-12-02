@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2 Dec, 2026)
+
+- API spec 1.2.0. **Breaking:** `Medicine["manufacturer"]` is now the full `Manufacturer` object, or `None` when a
+  medicine has no manufacturer, not a string. Read `medicine["manufacturer"]["name"]` (check for `None` first).
+- **Breaking:** `Medicine["manufacturer_id"]` is removed. Read `medicine["manufacturer"]["id"]`.
+- The `manufacturer` list filter still takes the integer ID.
+
 ## 0.3.0 (2 Dec, 2026)
 
 - API spec 1.1.0. `Medicine` has `manufacturer_id`, the ID for `get_manufacturer()`.
