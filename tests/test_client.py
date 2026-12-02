@@ -38,7 +38,6 @@ def medicine(n: int, **extra: Any) -> dict[str, Any]:
         "strength": "500 mg",
         "generic_name": "Paracetamol",
         "manufacturer": None,
-        "manufacturer_id": None,
         "last_updated": "2026-11-09T15:27:34Z",
         "dgda_listed": True,
         "medicine_type": "allopathic",
@@ -133,10 +132,18 @@ def test_medicines_passes_filters_on_every_page() -> None:
     ]
 
 
-def test_manufacturer_id_parses() -> None:
-    recorder = Recorder(httpx.Response(200, json={"items": [medicine(1, manufacturer_id=7)], "next": None, "total": 1}))
+def test_medicine_manufacturer_is_the_object() -> None:
+    items = [medicine(1, manufacturer=manufacturer(7)), medicine(2, manufacturer=None)]
+    recorder = Recorder(httpx.Response(200, json={"items": items, "next": None, "total": 2}))
+    first, second = make(recorder).list_medicines()["items"]
+    maker = first["manufacturer"]
 
-    assert make(recorder).list_medicines()["items"][0]["manufacturer_id"] == 7
+    assert maker is not None
+    assert (maker["id"], maker["name"]) == (7, "Beximco Pharmaceuticals PLC.")
+    assert maker["names"] == [{"name": "Beximco Pharma", "role": "name"}]
+    assert maker["about"] == {"paragraphs": ["A maker."], "reviewed": False}
+    assert second["manufacturer"] is None
+    assert "manufacturer_id" not in first
 
 
 def test_lookup_medicines_posts_refs_and_parses_items() -> None:

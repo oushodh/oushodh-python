@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Literal, TypedDict
 
+from .manufacturer import Manufacturer
 from .monograph import Monograph
 from .prices import Prices, UnitPrice
 
@@ -30,8 +31,7 @@ class Medicine(TypedDict):
     dosage_form: str | None
     strength: str | None
     generic_name: str | None
-    manufacturer: str | None
-    manufacturer_id: int | None
+    manufacturer: Manufacturer | None
     last_updated: str
     dgda_listed: bool
     medicine_type: MedicineType | None
