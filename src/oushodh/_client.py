@@ -11,8 +11,8 @@ from urllib.parse import quote
 import httpx
 
 from ._errors import OushodhError
-from ._http import Since, api_error, connection_error, drop_none, list_params, retry_delay
-from ._models import Medicine, MedicineDetail, Meta, Page, SearchResult
+from ._http import Since, api_error, connection_error, drop_none, list_params, manufacturer_params, retry_delay
+from ._models import LookupResult, Manufacturer, ManufacturerPage, Medicine, MedicineDetail, Meta, Page, SearchResult
 from ._version import __version__
 
 DEFAULT_BASE_URL = "https://api.oushodh.dev"
@@ -95,20 +95,38 @@ class Oushodh(_BaseClient):
         cursor: str | None = None,
         updated_since: Since | None = None,
         q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
     ) -> Page:
-        params = list_params(limit, cursor, updated_since, q)
+        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer)
 
         return cast(Page, self._get("/v1/medicines", params).json())
 
     def medicines(
-        self, *, limit: int | None = None, updated_since: Since | None = None, q: str | None = None
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
     ) -> Iterator[Medicine]:
         """Every medicine, page after page to the end."""
 
         cursor: str | None = None
 
         while True:
-            page = self.list_medicines(limit=limit, cursor=cursor, updated_since=updated_since, q=q)
+            page = self.list_medicines(
+                limit=limit,
+                cursor=cursor,
+                updated_since=updated_since,
+                q=q,
+                generic=generic,
+                form=form,
+                manufacturer=manufacturer,
+            )
 
             yield from page["items"]
             cursor = page["next"]
@@ -124,16 +142,51 @@ class Oushodh(_BaseClient):
     def get_medicine(self, ref: str) -> MedicineDetail:
         return cast(MedicineDetail, self._get(f"/v1/medicines/{quote(ref, safe='')}").json())
 
+    def lookup_medicines(self, refs: list[str]) -> LookupResult:
+        """Up to 100 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
+
+        return cast(LookupResult, self._request("POST", "/v1/medicines/lookup", json={"refs": refs}).json())
+
+    def list_manufacturers(
+        self, *, limit: int | None = None, cursor: str | None = None, updated_since: Since | None = None
+    ) -> ManufacturerPage:
+        params = manufacturer_params(limit, cursor, updated_since)
+
+        return cast(ManufacturerPage, self._get("/v1/manufacturers", params).json())
+
+    def manufacturers(self, *, limit: int | None = None, updated_since: Since | None = None) -> Iterator[Manufacturer]:
+        """Every manufacturer, page after page to the end."""
+
+        cursor: str | None = None
+
+        while True:
+            page = self.list_manufacturers(limit=limit, cursor=cursor, updated_since=updated_since)
+
+            yield from page["items"]
+            cursor = page["next"]
+
+            if cursor is None:
+                return
+
+    def get_manufacturer(self, id: int) -> Manufacturer:
+        return cast(Manufacturer, self._get(f"/v1/manufacturers/{id}").json())
+
     def get_image(self, file: str) -> bytes:
         return self._get(f"/v1/images/{quote(file, safe='')}", auth=False).content
 
     def _get(self, path: str, params: dict[str, Any] | None = None, *, auth: bool = True) -> httpx.Response:
+        return self._request("GET", path, params, auth=auth)
+
+    # Lookup is a POST that only reads, so it retries like a GET.
+    def _request(
+        self, method: str, path: str, params: dict[str, Any] | None = None, *, auth: bool = True, json: Any = None
+    ) -> httpx.Response:
         attempt = 0
 
         while True:
             try:
-                response = self._http.get(
-                    self._url(path), params=params, headers=self._headers(auth), timeout=self.timeout
+                response = self._http.request(
+                    method, self._url(path), params=params, json=json, headers=self._headers(auth), timeout=self.timeout
                 )
             except httpx.TransportError as exc:
                 error: OushodhError = connection_error(exc)
@@ -190,20 +243,38 @@ class AsyncOushodh(_BaseClient):
         cursor: str | None = None,
         updated_since: Since | None = None,
         q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
     ) -> Page:
-        params = list_params(limit, cursor, updated_since, q)
+        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer)
 
         return cast(Page, (await self._get("/v1/medicines", params)).json())
 
     async def medicines(
-        self, *, limit: int | None = None, updated_since: Since | None = None, q: str | None = None
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
     ) -> AsyncIterator[Medicine]:
         """Every medicine, page after page to the end."""
 
         cursor: str | None = None
 
         while True:
-            page = await self.list_medicines(limit=limit, cursor=cursor, updated_since=updated_since, q=q)
+            page = await self.list_medicines(
+                limit=limit,
+                cursor=cursor,
+                updated_since=updated_since,
+                q=q,
+                generic=generic,
+                form=form,
+                manufacturer=manufacturer,
+            )
 
             for item in page["items"]:
                 yield item
@@ -221,16 +292,55 @@ class AsyncOushodh(_BaseClient):
     async def get_medicine(self, ref: str) -> MedicineDetail:
         return cast(MedicineDetail, (await self._get(f"/v1/medicines/{quote(ref, safe='')}")).json())
 
+    async def lookup_medicines(self, refs: list[str]) -> LookupResult:
+        """Up to 100 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
+
+        return cast(LookupResult, (await self._request("POST", "/v1/medicines/lookup", json={"refs": refs})).json())
+
+    async def list_manufacturers(
+        self, *, limit: int | None = None, cursor: str | None = None, updated_since: Since | None = None
+    ) -> ManufacturerPage:
+        params = manufacturer_params(limit, cursor, updated_since)
+
+        return cast(ManufacturerPage, (await self._get("/v1/manufacturers", params)).json())
+
+    async def manufacturers(
+        self, *, limit: int | None = None, updated_since: Since | None = None
+    ) -> AsyncIterator[Manufacturer]:
+        """Every manufacturer, page after page to the end."""
+
+        cursor: str | None = None
+
+        while True:
+            page = await self.list_manufacturers(limit=limit, cursor=cursor, updated_since=updated_since)
+
+            for item in page["items"]:
+                yield item
+
+            cursor = page["next"]
+
+            if cursor is None:
+                return
+
+    async def get_manufacturer(self, id: int) -> Manufacturer:
+        return cast(Manufacturer, (await self._get(f"/v1/manufacturers/{id}")).json())
+
     async def get_image(self, file: str) -> bytes:
         return (await self._get(f"/v1/images/{quote(file, safe='')}", auth=False)).content
 
     async def _get(self, path: str, params: dict[str, Any] | None = None, *, auth: bool = True) -> httpx.Response:
+        return await self._request("GET", path, params, auth=auth)
+
+    # Lookup is a POST that only reads, so it retries like a GET.
+    async def _request(
+        self, method: str, path: str, params: dict[str, Any] | None = None, *, auth: bool = True, json: Any = None
+    ) -> httpx.Response:
         attempt = 0
 
         while True:
             try:
-                response = await self._http.get(
-                    self._url(path), params=params, headers=self._headers(auth), timeout=self.timeout
+                response = await self._http.request(
+                    method, self._url(path), params=params, json=json, headers=self._headers(auth), timeout=self.timeout
                 )
             except httpx.TransportError as exc:
                 error: OushodhError = connection_error(exc)

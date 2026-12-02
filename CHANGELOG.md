@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (2 Dec, 2026)
+
+- API spec 1.1.0. `Medicine` has `manufacturer_id`, the ID for `get_manufacturer()`.
+- `list_medicines()` and `medicines()` take `generic`, `form` and `manufacturer` filters. They are sent only when set.
+- New `lookup_medicines(refs)`: up to 100 medicines by ID in one `POST /v1/medicines/lookup`, in the order sent. Each
+  ref counts as one request. An item whose ref names no medicine has `medicine` `None` and an `error`.
+- New `list_manufacturers()`, `manufacturers()` (pages to the end) and `get_manufacturer(id)`, with the models
+  `Manufacturer`, `ManufacturerName`, `ManufacturerAbout`, `ManufacturerPage`, `LookupResult`, `LookupItem` and
+  `LookupItemError`.
+- The API spec no longer lists the error code `plan_limit`.
+
 ## 0.2.0 (29 Nov, 2026)
 
 - Removed `Medicine["source_url"]`. The API no longer sends `source_url`, the page a record was read from.

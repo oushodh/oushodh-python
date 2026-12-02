@@ -31,6 +31,7 @@ class Medicine(TypedDict):
     strength: str | None
     generic_name: str | None
     manufacturer: str | None
+    manufacturer_id: int | None
     last_updated: str
     dgda_listed: bool
     medicine_type: MedicineType | None

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -37,6 +38,7 @@ def medicine(n: int, **extra: Any) -> dict[str, Any]:
         "strength": "500 mg",
         "generic_name": "Paracetamol",
         "manufacturer": None,
+        "manufacturer_id": None,
         "last_updated": "2026-11-09T15:27:34Z",
         "dgda_listed": True,
         "medicine_type": "allopathic",
@@ -108,6 +110,114 @@ def test_list_medicines_query() -> None:
 
     assert url.path == "/v1/medicines"
     assert dict(url.params) == {"limit": "50", "cursor": "c1", "updated_since": "2026-11-08T09:30:00Z", "q": "napa"}
+
+
+def test_list_medicines_filters_are_sent_only_when_set() -> None:
+    recorder = Recorder(httpx.Response(200, json={"items": [], "next": None, "total": 0}))
+
+    make(recorder).list_medicines(generic="Paracetamol", form="Tablet", manufacturer=7)
+
+    assert dict(recorder.requests[0].url.params) == {"generic": "Paracetamol", "form": "Tablet", "manufacturer": "7"}
+
+
+def test_medicines_passes_filters_on_every_page() -> None:
+    recorder = Recorder(
+        httpx.Response(200, json={"items": [medicine(1)], "next": "c2", "total": 2}),
+        httpx.Response(200, json={"items": [medicine(2)], "next": None, "total": 2}),
+    )
+
+    assert len(list(make(recorder).medicines(generic="Paracetamol", manufacturer=7))) == 2
+    assert [dict(r.url.params) for r in recorder.requests] == [
+        {"generic": "Paracetamol", "manufacturer": "7"},
+        {"generic": "Paracetamol", "manufacturer": "7", "cursor": "c2"},
+    ]
+
+
+def test_manufacturer_id_parses() -> None:
+    recorder = Recorder(httpx.Response(200, json={"items": [medicine(1, manufacturer_id=7)], "next": None, "total": 1}))
+
+    assert make(recorder).list_medicines()["items"][0]["manufacturer_id"] == 7
+
+
+def test_lookup_medicines_posts_refs_and_parses_items() -> None:
+    body = {
+        "items": [
+            {"ref": "MED-000001", "medicine": medicine(1)},
+            {"ref": "MED-9", "medicine": None, "error": {"code": "not_found", "message": "No medicine"}},
+        ]
+    }
+    recorder = Recorder(httpx.Response(200, json=body))
+    result = make(recorder).lookup_medicines(["MED-000001", "MED-9"])
+
+    request = recorder.requests[0]
+
+    assert request.method == "POST"
+    assert request.url.path == "/v1/medicines/lookup"
+    assert request.headers["content-type"] == "application/json"
+    assert json.loads(request.content) == {"refs": ["MED-000001", "MED-9"]}
+    assert result["items"][0]["medicine"] is not None
+    assert result["items"][1]["medicine"] is None
+    assert result["items"][1]["error"]["code"] == "not_found"
+
+
+def test_lookup_medicines_is_retried_like_a_get(sleeps: list[float]) -> None:
+    recorder = Recorder(error(500, "internal"), httpx.Response(200, json={"items": []}))
+
+    assert make(recorder).lookup_medicines(["MED-1"]) == {"items": []}
+    assert len(recorder.requests) == 2
+
+
+def manufacturer(n: int) -> dict[str, Any]:
+    return {
+        "id": n,
+        "name": "Beximco Pharmaceuticals PLC.",
+        "names": [{"name": "Beximco Pharma", "role": "name"}],
+        "dgda_listed": True,
+        "address": None,
+        "licence": None,
+        "licence_bio": None,
+        "licence_non_bio": None,
+        "licence_valid_until": None,
+        "dgda_status": None,
+        "medicine_type": "allopathic",
+        "website": None,
+        "about": {"paragraphs": ["A maker."], "reviewed": False},
+        "medicines": 12,
+        "updated_at": "2026-11-09T15:27:34Z",
+    }
+
+
+def test_list_manufacturers_query_and_body() -> None:
+    page = {"items": [manufacturer(7)], "next": "n1", "total": 3}
+    recorder = Recorder(httpx.Response(200, json=page))
+
+    assert make(recorder).list_manufacturers(limit=5, cursor="c", updated_since="2026-11-08T09:30:00Z") == page
+    assert recorder.requests[0].url.path == "/v1/manufacturers"
+    assert dict(recorder.requests[0].url.params) == {
+        "limit": "5",
+        "cursor": "c",
+        "updated_since": "2026-11-08T09:30:00Z",
+    }
+
+
+def test_manufacturers_pages_to_the_end() -> None:
+    recorder = Recorder(
+        httpx.Response(200, json={"items": [manufacturer(1)], "next": "c2", "total": 2}),
+        httpx.Response(200, json={"items": [manufacturer(2)], "next": None, "total": 2}),
+    )
+
+    assert [m["id"] for m in make(recorder).manufacturers()] == [1, 2]
+
+
+def test_get_manufacturer_and_not_found() -> None:
+    recorder = Recorder(httpx.Response(200, json=manufacturer(7)), error(404, "not_found"))
+    client = make(recorder)
+
+    assert client.get_manufacturer(7)["about"] == {"paragraphs": ["A maker."], "reviewed": False}
+    assert recorder.requests[0].url.path == "/v1/manufacturers/7"
+
+    with pytest.raises(oushodh.NotFoundError):
+        client.get_manufacturer(8)
 
 
 def test_list_medicines_leaves_out_unset_params() -> None:
@@ -205,7 +315,6 @@ def test_base_url_option() -> None:
         (400, "bad_request", oushodh.BadRequestError),
         (401, "unauthorized", oushodh.AuthenticationError),
         (403, "plan_expired", oushodh.PermissionDeniedError),
-        (403, "plan_limit", oushodh.PermissionDeniedError),
         (404, "not_found", oushodh.NotFoundError),
         (429, "rate_limited", oushodh.RateLimitError),
         (429, "quota_exceeded", oushodh.RateLimitError),
@@ -399,3 +508,25 @@ async def test_async_retries_and_errors(sleeps: list[float]) -> None:
 
     assert caught.value.code == "not_found"
     assert len(recorder.requests) == 4
+
+
+@pytest.mark.anyio
+async def test_async_lookup_and_manufacturers() -> None:
+    recorder = Recorder(
+        httpx.Response(
+            200, json={"items": [{"ref": "MED-1", "medicine": None, "error": {"code": "ambiguous", "message": "m"}}]}
+        ),
+        httpx.Response(200, json={"items": [manufacturer(1)], "next": None, "total": 1}),
+        httpx.Response(200, json=manufacturer(1)),
+    )
+
+    async with make_async(recorder) as client:
+        result = await client.lookup_medicines(["MED-1"])
+        ids = [m["id"] async for m in client.manufacturers()]
+        found = await client.get_manufacturer(1)
+
+    assert recorder.requests[0].method == "POST"
+    assert json.loads(recorder.requests[0].content) == {"refs": ["MED-1"]}
+    assert result["items"][0]["error"]["code"] == "ambiguous"
+    assert ids == [1]
+    assert found["id"] == 1

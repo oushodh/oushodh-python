@@ -68,10 +68,14 @@ async with AsyncOushodh() as client:
 | Method                                                | Route                          | Returns                |
 | ----------------------------------------------------- | ------------------------------ | ---------------------- |
 | `meta()`                                              | `GET /v1/meta`                 | `Meta`                 |
-| `list_medicines(limit=, cursor=, updated_since=, q=)` | `GET /v1/medicines`            | `Page`                 |
-| `medicines(limit=, updated_since=, q=)`               | `GET /v1/medicines`, each page | an iterator of `Medicine` |
+| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=)` | `GET /v1/medicines` | `Page` |
+| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
 | `search(q, limit=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
 | `get_medicine(ref)`                                   | `GET /v1/medicines/{ref}`      | `MedicineDetail`       |
+| `lookup_medicines(refs)`                              | `POST /v1/medicines/lookup`    | `LookupResult`         |
+| `list_manufacturers(limit=, cursor=, updated_since=)` | `GET /v1/manufacturers`        | `ManufacturerPage`     |
+| `manufacturers(limit=, updated_since=)`               | `GET /v1/manufacturers`, each page | an iterator of `Manufacturer` |
+| `get_manufacturer(id)`                                | `GET /v1/manufacturers/{id}`   | `Manufacturer`         |
 | `image_url(file)`                                     | none                           | the picture's address  |
 | `get_image(file)`                                     | `GET /v1/images/{file}`        | the picture's bytes    |
 
@@ -82,6 +86,59 @@ ID, and its `monograph`.
 
 Every model is a typed dict, so it is a plain `dict` at run time, with the API's field names. A value no source gives
 is `None`. Fields the API adds later are kept in the dict.
+
+## Filters
+
+`list_medicines()` and `medicines()` take three filters besides `q`. Each is sent only when you set it, and they
+combine with each other and with `q`.
+
+- `generic`: medicines with that generic name, such as `"Paracetamol"`.
+- `form`: medicines in that dosage form, such as `"Tablet"`.
+- `manufacturer`: medicines of one manufacturer, by the integer ID that `manufacturer_id` gives.
+
+```python
+for medicine in client.medicines(generic="Paracetamol", form="Tablet", manufacturer=7):
+    print(medicine["id"], medicine["product_name"])
+```
+
+## Looking up many medicines
+
+`lookup_medicines()` takes 1 to 100 refs (IDs in any profile, old IDs or UUIDs) and answers one item per ref, in the
+order sent. The answer leaves out the monograph: use `get_medicine()` for that. The API answers `400` for an empty
+list or more than 100 refs.
+
+```python
+result = client.lookup_medicines(["MED-012933", "MED-999999"])
+
+for item in result["items"]:
+    if item["medicine"] is None:
+        print(item["ref"], item["error"]["code"])  # "not_found" or "ambiguous"
+    else:
+        print(item["ref"], item["medicine"]["product_name"])
+```
+
+Each ref counts as one request against your minute and your month, so a batch of 100 uses 100 requests. A batch
+that does not fit in what is left is refused whole.
+
+## Manufacturers
+
+`list_manufacturers()` returns one page (`items`, `next`, `total`) of manufacturers that have at least one medicine, in
+ID order. It pages like `list_medicines()`, and `manufacturers()` follows `next` to the end. `updated_since` works as
+it does for medicines. `get_manufacturer(id)` returns one, and raises a `NotFoundError` for an unknown ID.
+
+```python
+for maker in client.manufacturers(limit=500):
+    print(maker["id"], maker["name"], maker["medicines"])
+
+medicine = client.get_medicine("MED-012933")
+
+if medicine["manufacturer_id"] is not None:
+    maker = client.get_manufacturer(medicine["manufacturer_id"])
+```
+
+`name` is the name as the DGDA register spells it. `names` lists linked divisions and other spellings, each with a
+`role` of `division` or `name`. `about` is a short profile, or `None`; while its `reviewed` is `False`, no person has
+checked the text.
 
 ## Paging
 
@@ -205,7 +262,7 @@ whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 r
   wait is about twice the last, with a random part, and at most 8 seconds.
 - The client never retries a `400`, `401`, `403` or `404`: the same request gets the same answer.
 
-Every route is a `GET`, so a retry is always safe.
+Every route only reads, so a retry is always safe. `lookup_medicines()` is a `POST`, and the client retries it like a `GET`.
 
 ## Plans
 
@@ -215,8 +272,7 @@ requests a month, requests a minute per key, the number of API keys, and how man
 term: the API does not enforce it.
 
 A `403 plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test
-apps only. The client raises a `PermissionDeniedError` with `code` `plan_expired`. The API no longer sends
-`403 plan_limit`: the code is deprecated and stays in the spec for one release.
+apps only. The client raises a `PermissionDeniedError` with `code` `plan_expired`..
 
 ## Configuration
 
