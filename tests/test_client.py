@@ -261,6 +261,19 @@ def test_search_query() -> None:
     assert dict(url.params) == {"q": "napa 500", "limit": "5"}
 
 
+def test_search_by_barcode_query() -> None:
+    recorder = Recorder(httpx.Response(200, json={"items": [medicine(1)], "total": 1}))
+
+    result = make(recorder).search_by_barcode(
+        "036000291452", limit=5, offset=10, expand="manufacturer"
+    )
+
+    assert result["total"] == 1
+    assert str(recorder.requests[0].url) == (
+        "https://api.oushodh.dev/v1/medicines/barcode?code=036000291452&limit=5&offset=10&expand=manufacturer"
+    )
+
+
 def test_get_medicine_path_is_escaped() -> None:
     recorder = Recorder(httpx.Response(200, json=medicine(12933, monograph=None)))
     detail = make(recorder).get_medicine("MED-012933")
@@ -493,6 +506,22 @@ async def test_async_routes_and_paging() -> None:
     assert [r.url.params.get("cursor") for r in recorder.requests[:2]] == [None, "p2"]
     assert all(r.headers["authorization"] == f"Bearer {KEY}" for r in recorder.requests[:4])
     assert "authorization" not in recorder.requests[4].headers
+
+
+@pytest.mark.anyio
+async def test_async_search_by_barcode_query() -> None:
+    recorder = Recorder(httpx.Response(200, json={"items": [medicine(1)], "total": 1}))
+
+    async with make_async(recorder) as client:
+        result = await client.search_by_barcode(
+            "036000291452", limit=5, offset=10, expand="manufacturer"
+        )
+
+    assert result["total"] == 1
+    assert recorder.requests[0].url.path == "/v1/medicines/barcode"
+    assert dict(recorder.requests[0].url.params) == {
+        "code": "036000291452", "limit": "5", "offset": "10", "expand": "manufacturer"
+    }
 
 
 @pytest.mark.anyio
