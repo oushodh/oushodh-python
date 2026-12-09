@@ -5,7 +5,7 @@ import os
 import time
 from collections.abc import AsyncIterator, Iterator
 from types import TracebackType
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.parse import quote
 
 import httpx
@@ -138,6 +138,19 @@ class Oushodh(_BaseClient):
         params = drop_none({"q": q, "limit": limit})
 
         return cast(SearchResult, self._get("/v1/medicines/search", params).json())
+
+    def search_by_barcode(
+        self,
+        code: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        expand: Literal["manufacturer"] | None = None,
+    ) -> SearchResult:
+        """Find exact GTIN matches; the API validates the check digit and returns reviewed package matches only."""
+        params = drop_none({"code": code, "limit": limit, "offset": offset, "expand": expand})
+
+        return cast(SearchResult, self._get("/v1/medicines/barcode", params).json())
 
     def get_medicine(self, ref: str) -> MedicineDetail:
         return cast(MedicineDetail, self._get(f"/v1/medicines/{quote(ref, safe='')}").json())
@@ -288,6 +301,19 @@ class AsyncOushodh(_BaseClient):
         params = drop_none({"q": q, "limit": limit})
 
         return cast(SearchResult, (await self._get("/v1/medicines/search", params)).json())
+
+    async def search_by_barcode(
+        self,
+        code: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        expand: Literal["manufacturer"] | None = None,
+    ) -> SearchResult:
+        """Find exact GTIN matches; the API validates the check digit and returns reviewed package matches only."""
+        params = drop_none({"code": code, "limit": limit, "offset": offset, "expand": expand})
+
+        return cast(SearchResult, (await self._get("/v1/medicines/barcode", params)).json())
 
     async def get_medicine(self, ref: str) -> MedicineDetail:
         return cast(MedicineDetail, (await self._get(f"/v1/medicines/{quote(ref, safe='')}")).json())

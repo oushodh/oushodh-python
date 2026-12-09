@@ -142,6 +142,16 @@ if maker is not None:
 `role` of `division` or `name`. `about` is a short profile, or `None`; while its `reviewed` is `False`, no person has
 checked the text.
 
+## Search by barcode
+
+Use `search_by_barcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+
+```python
+result = client.search_by_barcode("036000291452", limit=5, offset=10, expand="manufacturer")
+```
+
+The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
+
 ## Paging
 
 `list_medicines()` returns one page: `items`, `next` and `total`. Pass `next` back as `cursor` for the next page.
