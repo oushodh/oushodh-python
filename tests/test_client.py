@@ -264,9 +264,7 @@ def test_search_query() -> None:
 def test_search_by_barcode_query() -> None:
     recorder = Recorder(httpx.Response(200, json={"items": [medicine(1)], "total": 1}))
 
-    result = make(recorder).search_by_barcode(
-        "036000291452", limit=5, offset=10, expand="manufacturer"
-    )
+    result = make(recorder).search_by_barcode("036000291452", limit=5, offset=10, expand="manufacturer")
 
     assert result["total"] == 1
     assert str(recorder.requests[0].url) == (
@@ -513,14 +511,15 @@ async def test_async_search_by_barcode_query() -> None:
     recorder = Recorder(httpx.Response(200, json={"items": [medicine(1)], "total": 1}))
 
     async with make_async(recorder) as client:
-        result = await client.search_by_barcode(
-            "036000291452", limit=5, offset=10, expand="manufacturer"
-        )
+        result = await client.search_by_barcode("036000291452", limit=5, offset=10, expand="manufacturer")
 
     assert result["total"] == 1
     assert recorder.requests[0].url.path == "/v1/medicines/barcode"
     assert dict(recorder.requests[0].url.params) == {
-        "code": "036000291452", "limit": "5", "offset": "10", "expand": "manufacturer"
+        "code": "036000291452",
+        "limit": "5",
+        "offset": "10",
+        "expand": "manufacturer",
     }
 
 
