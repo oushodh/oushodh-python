@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: retry only `429 rate_limited`. `quota_exceeded`, `daily_page_limit`, `sweep_paused` and `daily_limit` raise at once.
+- Docs: free plan is 300 requests a month, lists and search return at most 10 items, lookup takes at most 10 refs.
 - Add `search_by_barcode` for exact GTIN lookup with paging and manufacturer expansion.
 
 ## 0.4.0 (2 Dec, 2026)

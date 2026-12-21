@@ -156,7 +156,7 @@ class Oushodh(_BaseClient):
         return cast(MedicineDetail, self._get(f"/v1/medicines/{quote(ref, safe='')}").json())
 
     def lookup_medicines(self, refs: list[str]) -> LookupResult:
-        """Up to 100 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
+        """Up to 10 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
 
         return cast(LookupResult, self._request("POST", "/v1/medicines/lookup", json={"refs": refs}).json())
 
@@ -319,7 +319,7 @@ class AsyncOushodh(_BaseClient):
         return cast(MedicineDetail, (await self._get(f"/v1/medicines/{quote(ref, safe='')}")).json())
 
     async def lookup_medicines(self, refs: list[str]) -> LookupResult:
-        """Up to 100 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
+        """Up to 10 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
 
         return cast(LookupResult, (await self._request("POST", "/v1/medicines/lookup", json={"refs": refs})).json())
 
