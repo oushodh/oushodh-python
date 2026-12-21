@@ -384,6 +384,18 @@ def test_429_gives_retry_after_when_retries_run_out(sleeps: list[float]) -> None
     assert len(recorder.requests) == 3
 
 
+@pytest.mark.parametrize("code", ["daily_page_limit", "sweep_paused", "daily_limit"])
+def test_daily_codes_are_not_retried(sleeps: list[float], code: str) -> None:
+    recorder = Recorder(error(429, code, headers={"Retry-After": "43200"}))
+
+    with pytest.raises(oushodh.RateLimitError) as caught:
+        make(recorder).meta()
+
+    assert caught.value.retry_after == 43200.0
+    assert sleeps == []
+    assert len(recorder.requests) == 1
+
+
 def test_quota_exceeded_is_not_retried(sleeps: list[float]) -> None:
     recorder = Recorder(error(429, "quota_exceeded", headers={"Retry-After": "1500000"}))
 
