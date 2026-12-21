@@ -24,7 +24,7 @@ class AuthenticationError(OushodhError):
 
 
 class PermissionDeniedError(OushodhError):
-    """403 ``plan_expired``."""
+    """403 ``plan_expired`` or ``plan_required``."""
 
 
 class NotFoundError(OushodhError):
@@ -32,7 +32,10 @@ class NotFoundError(OushodhError):
 
 
 class RateLimitError(OushodhError):
-    """429 ``rate_limited`` or ``quota_exceeded``. ``retry_after`` is in seconds."""
+    """429 ``rate_limited``, ``quota_exceeded``, ``daily_page_limit``, ``sweep_paused`` or ``daily_limit``.
+
+    Only ``rate_limited`` is retried. ``retry_after`` is in seconds.
+    """
 
     def __init__(
         self, message: str, *, status: int | None = None, code: str | None = None, retry_after: float | None = None

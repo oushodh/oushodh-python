@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `search()` takes `offset` to page through the matches, and the filters `form`, `manufacturer`, `type` and `dgda_listed`.
+- `list_medicines()` and `medicines()` take `type` and `dgda_listed`.
+- `Medicine["display_brand"]`: the brand to show people. The API always sends it.
+- Fix: retry only `429 rate_limited`. `quota_exceeded`, `daily_page_limit`, `sweep_paused` and `daily_limit` raise at once.
+- Docs: free plan is 300 requests a month, lists and search return at most 10 items, lookup takes at most 10 refs.
 - Add `search_by_barcode` for exact GTIN lookup with paging and manufacturer expansion.
 
 ## 0.4.0 (2 Dec, 2026)

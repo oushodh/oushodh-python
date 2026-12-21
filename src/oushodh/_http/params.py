@@ -26,8 +26,17 @@ def list_params(
     generic: str | None = None,
     form: str | None = None,
     manufacturer: int | None = None,
+    type: str | None = None,
+    dgda_listed: bool | None = None,
 ) -> dict[str, Any]:
-    filters = {"q": q, "generic": generic, "form": form, "manufacturer": manufacturer}
+    filters = {
+        "q": q,
+        "generic": generic,
+        "form": form,
+        "manufacturer": manufacturer,
+        "type": type,
+        "dgda_listed": dgda_listed,
+    }
 
     return {**manufacturer_params(limit, cursor, updated_since), **drop_none(filters)}
 

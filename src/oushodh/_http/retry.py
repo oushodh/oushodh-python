@@ -13,8 +13,9 @@ def retry_delay(error: OushodhError, attempt: int, max_retries: int) -> float | 
     if attempt >= max_retries:
         return None
 
-    # quota_exceeded waits until next month, so it is never retried.
-    if isinstance(error, RateLimitError) and error.code != "quota_exceeded":
+    # Only rate_limited clears in seconds. quota_exceeded and the daily codes send a Retry-After that runs to the
+    # Asia/Dhaka midnight or the month end, so they are never retried.
+    if isinstance(error, RateLimitError) and error.code == "rate_limited":
         return error.retry_after if error.retry_after is not None else backoff(attempt)
 
     if isinstance(error, (InternalServerError, APIConnectionError)):

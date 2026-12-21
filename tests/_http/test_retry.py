@@ -10,6 +10,13 @@ def test_rate_limited_waits_retry_after() -> None:
     assert retry_delay(error, 0, 2) == 7
 
 
+def test_daily_codes_are_not_retried() -> None:
+    for code in ("daily_page_limit", "sweep_paused", "daily_limit"):
+        error = RateLimitError("until midnight", status=429, code=code, retry_after=43200)
+
+        assert retry_delay(error, 0, 2) is None
+
+
 def test_quota_exceeded_and_404_are_not_retried() -> None:
     quota = RateLimitError("used up", status=429, code="quota_exceeded", retry_after=3600)
     missing = NotFoundError("missing", status=404, code="not_found")

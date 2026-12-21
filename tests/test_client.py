@@ -21,6 +21,7 @@ def medicine(n: int, **extra: Any) -> dict[str, Any]:
         "id": f"MED-{n:06d}",
         "uuid": f"00000000-0000-0000-0000-{n:012d}",
         "brand": "Napa",
+        "display_brand": "Napa",
         "category": None,
         "product_name": "Napa 500 mg Tablet",
         "product_image": None,
@@ -261,6 +262,48 @@ def test_search_query() -> None:
     assert dict(url.params) == {"q": "napa 500", "limit": "5"}
 
 
+def test_search_sends_offset_and_filters_only_when_set() -> None:
+    recorder = Recorder(*[httpx.Response(200, json={"items": [], "total": 0}) for _ in range(2)])
+    client = make(recorder)
+
+    client.search("napa", limit=10, offset=20, form="Tablet", manufacturer=42, type="allopathic", dgda_listed=False)
+    client.search("napa")
+
+    assert dict(recorder.requests[0].url.params) == {
+        "q": "napa",
+        "limit": "10",
+        "offset": "20",
+        "form": "Tablet",
+        "manufacturer": "42",
+        "type": "allopathic",
+        "dgda_listed": "false",
+    }
+    assert str(recorder.requests[1].url) == "https://api.oushodh.dev/v1/medicines/search?q=napa"
+
+
+def test_list_medicines_sends_type_and_dgda_listed() -> None:
+    recorder = Recorder(*[httpx.Response(200, json={"items": [], "next": None, "total": 0}) for _ in range(2)])
+    client = make(recorder)
+
+    client.list_medicines(type="herbal", dgda_listed=True)
+    list(client.medicines(type="unani", dgda_listed=False))
+
+    assert dict(recorder.requests[0].url.params) == {"type": "herbal", "dgda_listed": "true"}
+    assert dict(recorder.requests[1].url.params) == {"type": "unani", "dgda_listed": "false"}
+
+
+def test_display_brand_is_present_null_or_absent() -> None:
+    absent = medicine(3)
+    del absent["display_brand"]
+    items = [medicine(1, display_brand="Napa"), medicine(2, display_brand=None), absent]
+    recorder = Recorder(httpx.Response(200, json={"items": items, "total": 3}))
+    found = make(recorder).search("napa")["items"]
+
+    assert found[0]["display_brand"] == "Napa"
+    assert found[1]["display_brand"] is None
+    assert "display_brand" not in found[2]
+
+
 def test_search_by_barcode_query() -> None:
     recorder = Recorder(httpx.Response(200, json={"items": [medicine(1)], "total": 1}))
 
@@ -384,6 +427,18 @@ def test_429_gives_retry_after_when_retries_run_out(sleeps: list[float]) -> None
     assert len(recorder.requests) == 3
 
 
+@pytest.mark.parametrize("code", ["daily_page_limit", "sweep_paused", "daily_limit"])
+def test_daily_codes_are_not_retried(sleeps: list[float], code: str) -> None:
+    recorder = Recorder(error(429, code, headers={"Retry-After": "43200"}))
+
+    with pytest.raises(oushodh.RateLimitError) as caught:
+        make(recorder).meta()
+
+    assert caught.value.retry_after == 43200.0
+    assert sleeps == []
+    assert len(recorder.requests) == 1
+
+
 def test_quota_exceeded_is_not_retried(sleeps: list[float]) -> None:
     recorder = Recorder(error(429, "quota_exceeded", headers={"Retry-After": "1500000"}))
 
@@ -504,6 +559,23 @@ async def test_async_routes_and_paging() -> None:
     assert [r.url.params.get("cursor") for r in recorder.requests[:2]] == [None, "p2"]
     assert all(r.headers["authorization"] == f"Bearer {KEY}" for r in recorder.requests[:4])
     assert "authorization" not in recorder.requests[4].headers
+
+
+@pytest.mark.anyio
+async def test_async_search_and_list_filters() -> None:
+    recorder = Recorder(*[httpx.Response(200, json={"items": [], "next": None, "total": 0}) for _ in range(2)])
+
+    async with make_async(recorder) as client:
+        await client.search("napa", offset=10, type="unani", dgda_listed=True)
+        await client.list_medicines(type="herbal", dgda_listed=False)
+
+    assert dict(recorder.requests[0].url.params) == {
+        "q": "napa",
+        "offset": "10",
+        "type": "unani",
+        "dgda_listed": "true",
+    }
+    assert dict(recorder.requests[1].url.params) == {"type": "herbal", "dgda_listed": "false"}
 
 
 @pytest.mark.anyio

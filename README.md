@@ -28,7 +28,7 @@ uv add oushodh
 ## Quickstart
 
 Sign up at [app.oushodh.dev/sign-up](https://app.oushodh.dev/sign-up) with your email or Google. A new account starts
-free: one key on a test app, 1,000 requests a month and 10 a minute. On the API keys page, add a test app, then make a
+free: one key on a test app, 300 requests a month and 10 a minute. On the API keys page, add a test app, then make a
 key for it. A key starts with `oush_` and is shown once. Keep it on your server: never put it in a web page or an app.
 A production app needs a plan; plans start at $5 a month ([pricing](https://oushodh.dev/pricing)).
 
@@ -68,9 +68,9 @@ async with AsyncOushodh() as client:
 | Method                                                | Route                          | Returns                |
 | ----------------------------------------------------- | ------------------------------ | ---------------------- |
 | `meta()`                                              | `GET /v1/meta`                 | `Meta`                 |
-| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=)` | `GET /v1/medicines` | `Page` |
-| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
-| `search(q, limit=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
+| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines` | `Page` |
+| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
+| `search(q, limit=, offset=, form=, manufacturer=, type=, dgda_listed=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
 | `get_medicine(ref)`                                   | `GET /v1/medicines/{ref}`      | `MedicineDetail`       |
 | `lookup_medicines(refs)`                              | `POST /v1/medicines/lookup`    | `LookupResult`         |
 | `list_manufacturers(limit=, cursor=, updated_since=)` | `GET /v1/manufacturers`        | `ManufacturerPage`     |
@@ -89,23 +89,35 @@ is `None`. Fields the API adds later are kept in the dict.
 
 ## Filters
 
-`list_medicines()` and `medicines()` take three filters besides `q`. Each is sent only when you set it, and they
+`list_medicines()` and `medicines()` take five filters besides `q`. Each is sent only when you set it, and they
 combine with each other and with `q`.
 
 - `generic`: medicines with that generic name, such as `"Paracetamol"`.
 - `form`: medicines in that dosage form, such as `"Tablet"`.
 - `manufacturer`: medicines of one manufacturer, by the integer ID, the `id` of a medicine's `manufacturer`.
+- `type`: one of `"allopathic"`, `"homoeopathic"`, `"herbal"`, `"ayurvedic"` or `"unani"`.
+- `dgda_listed`: `True` for medicines on a DGDA register, `False` for the rest.
 
 ```python
 for medicine in client.medicines(generic="Paracetamol", form="Tablet", manufacturer=7):
     print(medicine["id"], medicine["product_name"])
 ```
 
+`search()` takes `form`, `manufacturer`, `type` and `dgda_listed` too, with the same meaning, and `offset` to page
+through the matches. `limit` is 1 to 10 (default 10) and `offset` starts at 0.
+
+```python
+page_two = client.search("napa", limit=10, offset=10, type="allopathic", dgda_listed=True)
+```
+
+Every medicine has `display_brand`, the brand to show people. It is `brand` with the dosage form and strength
+removed, when its own fields already state them. It is the same as `brand` when nothing needed a change.
+
 ## Looking up many medicines
 
-`lookup_medicines()` takes 1 to 100 refs (IDs in any profile, old IDs or UUIDs) and answers one item per ref, in the
+`lookup_medicines()` takes 1 to 10 refs (IDs in any profile, old IDs or UUIDs) and answers one item per ref, in the
 order sent. The answer leaves out the monograph: use `get_medicine()` for that. The API answers `400` for an empty
-list or more than 100 refs.
+list or more than 10 refs.
 
 ```python
 result = client.lookup_medicines(["MED-012933", "MED-999999"])
@@ -117,7 +129,7 @@ for item in result["items"]:
         print(item["ref"], item["medicine"]["product_name"])
 ```
 
-Each ref counts as one request against your minute and your month, so a batch of 100 uses 100 requests. A batch
+Each ref counts as one request against your minute and your month, so a batch of 10 uses 10 requests. A batch
 that does not fit in what is left is refused whole.
 
 ## Manufacturers
@@ -127,7 +139,7 @@ ID order. It pages like `list_medicines()`, and `manufacturers()` follows `next`
 it does for medicines. `get_manufacturer(id)` returns one, and raises a `NotFoundError` for an unknown ID.
 
 ```python
-for maker in client.manufacturers(limit=500):
+for maker in client.manufacturers(limit=10):
     print(maker["id"], maker["name"], maker["medicines"])
 
 medicine = client.get_medicine("MED-012933")
@@ -144,10 +156,10 @@ checked the text.
 
 ## Search by barcode
 
-Use `search_by_barcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+Use `search_by_barcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 10 (default 10), `offset` defaults to 0, and `expand` may be `manufacturer`. `expand` needs a paid plan: a free key gets `403 plan_required`.
 
 ```python
-result = client.search_by_barcode("036000291452", limit=5, offset=10, expand="manufacturer")
+result = client.search_by_barcode("036000291452")
 ```
 
 The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
@@ -155,10 +167,10 @@ The result uses the same `items` and `total` shape as medicine search. A match i
 ## Paging
 
 `list_medicines()` returns one page: `items`, `next` and `total`. Pass `next` back as `cursor` for the next page.
-`next` is `None` on the last page. `limit` is 1 to 500, and 100 when you leave it out.
+`next` is `None` on the last page. `limit` is 1 to 10, and 10 when you leave it out. A larger number returns 10.
 
 ```python
-page = client.list_medicines(limit=500)
+page = client.list_medicines(limit=10)
 
 while True:
     for medicine in page["items"]:
@@ -167,13 +179,13 @@ while True:
     if page["next"] is None:
         break
 
-    page = client.list_medicines(limit=500, cursor=page["next"])
+    page = client.list_medicines(limit=10, cursor=page["next"])
 ```
 
 `medicines()` does the same for you. It yields every medicine and follows `next` to the end:
 
 ```python
-for medicine in client.medicines(limit=500):
+for medicine in client.medicines(limit=10):
     print(medicine["id"], medicine["product_name"])
 ```
 
@@ -190,7 +202,7 @@ Copy every medicine once, then fetch only what changed.
 ```python
 since = load_last_sync()  # None on the first sync
 
-for medicine in client.medicines(limit=500, updated_since=since):
+for medicine in client.medicines(limit=10, updated_since=since):
     save_medicine(medicine["uuid"], medicine)
 
     if since is None or medicine["last_updated"] > since:
@@ -229,16 +241,17 @@ if url and url.startswith(client.image_url("")):
 Every error is an `OushodhError`. It has `status` (the HTTP status), `code` (the API's error code) and `message`.
 Match on the class or on `code`, never on `message`: the message is for people and may change.
 
-| Class                   | Status | `code`                             |
-| ----------------------- | ------ | ---------------------------------- |
-| `BadRequestError`       | 400    | `bad_request`                      |
-| `AuthenticationError`   | 401    | `unauthorized`                     |
-| `PermissionDeniedError` | 403    | `plan_expired`                     |
-| `NotFoundError`         | 404    | `not_found`                        |
-| `RateLimitError`        | 429    | `rate_limited` or `quota_exceeded` |
-| `InternalServerError`   | 5xx    | `internal`                         |
-| `APIConnectionError`    | none   | none: the network failed           |
-| `APITimeoutError`       | none   | none: the request timed out        |
+| Class                   | Status | `code`                                                                                |
+| ----------------------- | ------ | ------------------------------------------------------------------------------------- |
+| `BadRequestError`       | 400    | `bad_request` or `invalid_cursor`                                                     |
+| `AuthenticationError`   | 401    | `unauthorized`                                                                        |
+| `PermissionDeniedError` | 403    | `plan_expired` or `plan_required`                                                     |
+| `NotFoundError`         | 404    | `not_found`                                                                           |
+| `OushodhError`          | 413    | `body_too_large`                                                                      |
+| `RateLimitError`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused` or `daily_limit` |
+| `InternalServerError`   | 5xx    | `internal` or `busy` (503)                                                            |
+| `APIConnectionError`    | none   | none: the network failed                                                              |
+| `APITimeoutError`       | none   | none: the request timed out                                                           |
 
 `APITimeoutError` is an `APIConnectionError`. Both have `status` and `code` set to `None`. When an error body is not
 JSON, `code` is `None` and the message is `HTTP <status>`. The key never appears in an error message.
@@ -262,17 +275,18 @@ except PermissionDeniedError as error:
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer). It also sets how many
 requests your account may make in a month. See [Rate limits](https://oushodh.dev/docs/rate-limits).
 
-An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 1,000 a month for the
-whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 requests a month.
+An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 300 a month for the
+whole account. On a plan, a test app's keys run at 10 a minute and share the plan's monthly requests.
 
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait.
   The client waits that long and tries again, up to `max_retries` times. After that it raises a `RateLimitError` with
   the seconds in `retry_after`.
-- When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. The client never
-  retries it. It raises a `RateLimitError` at once, and `retry_after` counts the seconds to the next month.
+- The client retries only `rate_limited`. It raises a `RateLimitError` at once for `quota_exceeded`, `daily_page_limit`,
+  `sweep_paused` and `daily_limit`, and never sleeps on them. Their `Retry-After` runs to midnight in Bangladesh
+  (Asia/Dhaka) or to the end of the month, and `retry_after` holds those seconds. Stop the job and start again then.
 - After a `5xx`, a network error or a timeout, the client backs off and tries again, up to `max_retries` times. Each
   wait is about twice the last, with a random part, and at most 8 seconds.
-- The client never retries a `400`, `401`, `403` or `404`: the same request gets the same answer.
+- The client never retries a `400`, `401`, `403`, `404` or `413`: the same request gets the same answer.
 
 Every route only reads, so a retry is always safe. `lookup_medicines()` is a `POST`, and the client retries it like a `GET`.
 
@@ -280,11 +294,13 @@ Every route only reads, so a retry is always safe. `lookup_medicines()` is a `PO
 
 Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
 requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows
-(Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence
-term: the API does not enforce it.
+(Developer 1, Team up to 5, Custom as agreed in writing). The portal enforces the production-app limit: an app
+over it gets `403 app_limit`.
 
 A `403 plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test
-apps only. The client raises a `PermissionDeniedError` with `code` `plan_expired`..
+apps only. The client raises a `PermissionDeniedError` with `code` `plan_expired`.
+
+A `403 plan_required` means a free account asked for the manufacturer endpoints or `expand=manufacturer`.
 
 ## Configuration
 
