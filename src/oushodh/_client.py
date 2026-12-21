@@ -12,7 +12,17 @@ import httpx
 
 from ._errors import OushodhError
 from ._http import Since, api_error, connection_error, drop_none, list_params, manufacturer_params, retry_delay
-from ._models import LookupResult, Manufacturer, ManufacturerPage, Medicine, MedicineDetail, Meta, Page, SearchResult
+from ._models import (
+    LookupResult,
+    Manufacturer,
+    ManufacturerPage,
+    Medicine,
+    MedicineDetail,
+    MedicineType,
+    Meta,
+    Page,
+    SearchResult,
+)
 from ._version import __version__
 
 DEFAULT_BASE_URL = "https://api.oushodh.dev"
@@ -98,8 +108,10 @@ class Oushodh(_BaseClient):
         generic: str | None = None,
         form: str | None = None,
         manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
     ) -> Page:
-        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer)
+        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed)
 
         return cast(Page, self._get("/v1/medicines", params).json())
 
@@ -112,6 +124,8 @@ class Oushodh(_BaseClient):
         generic: str | None = None,
         form: str | None = None,
         manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
     ) -> Iterator[Medicine]:
         """Every medicine, page after page to the end."""
 
@@ -126,6 +140,8 @@ class Oushodh(_BaseClient):
                 generic=generic,
                 form=form,
                 manufacturer=manufacturer,
+                type=type,
+                dgda_listed=dgda_listed,
             )
 
             yield from page["items"]
@@ -134,8 +150,28 @@ class Oushodh(_BaseClient):
             if cursor is None:
                 return
 
-    def search(self, q: str, *, limit: int | None = None) -> SearchResult:
-        params = drop_none({"q": q, "limit": limit})
+    def search(
+        self,
+        q: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+    ) -> SearchResult:
+        params = drop_none(
+            {
+                "q": q,
+                "limit": limit,
+                "offset": offset,
+                "form": form,
+                "manufacturer": manufacturer,
+                "type": type,
+                "dgda_listed": dgda_listed,
+            }
+        )
 
         return cast(SearchResult, self._get("/v1/medicines/search", params).json())
 
@@ -259,8 +295,10 @@ class AsyncOushodh(_BaseClient):
         generic: str | None = None,
         form: str | None = None,
         manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
     ) -> Page:
-        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer)
+        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed)
 
         return cast(Page, (await self._get("/v1/medicines", params)).json())
 
@@ -273,6 +311,8 @@ class AsyncOushodh(_BaseClient):
         generic: str | None = None,
         form: str | None = None,
         manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
     ) -> AsyncIterator[Medicine]:
         """Every medicine, page after page to the end."""
 
@@ -287,6 +327,8 @@ class AsyncOushodh(_BaseClient):
                 generic=generic,
                 form=form,
                 manufacturer=manufacturer,
+                type=type,
+                dgda_listed=dgda_listed,
             )
 
             for item in page["items"]:
@@ -297,8 +339,28 @@ class AsyncOushodh(_BaseClient):
             if cursor is None:
                 return
 
-    async def search(self, q: str, *, limit: int | None = None) -> SearchResult:
-        params = drop_none({"q": q, "limit": limit})
+    async def search(
+        self,
+        q: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+    ) -> SearchResult:
+        params = drop_none(
+            {
+                "q": q,
+                "limit": limit,
+                "offset": offset,
+                "form": form,
+                "manufacturer": manufacturer,
+                "type": type,
+                "dgda_listed": dgda_listed,
+            }
+        )
 
         return cast(SearchResult, (await self._get("/v1/medicines/search", params)).json())
 

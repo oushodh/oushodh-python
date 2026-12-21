@@ -15,6 +15,7 @@ class Medicine(TypedDict):
     id: str
     uuid: str
     brand: str
+    display_brand: str
     category: str | None
     product_name: str
     product_image: str | None

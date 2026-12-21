@@ -68,9 +68,9 @@ async with AsyncOushodh() as client:
 | Method                                                | Route                          | Returns                |
 | ----------------------------------------------------- | ------------------------------ | ---------------------- |
 | `meta()`                                              | `GET /v1/meta`                 | `Meta`                 |
-| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=)` | `GET /v1/medicines` | `Page` |
-| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
-| `search(q, limit=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
+| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines` | `Page` |
+| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
+| `search(q, limit=, offset=, form=, manufacturer=, type=, dgda_listed=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
 | `get_medicine(ref)`                                   | `GET /v1/medicines/{ref}`      | `MedicineDetail`       |
 | `lookup_medicines(refs)`                              | `POST /v1/medicines/lookup`    | `LookupResult`         |
 | `list_manufacturers(limit=, cursor=, updated_since=)` | `GET /v1/manufacturers`        | `ManufacturerPage`     |
@@ -89,17 +89,29 @@ is `None`. Fields the API adds later are kept in the dict.
 
 ## Filters
 
-`list_medicines()` and `medicines()` take three filters besides `q`. Each is sent only when you set it, and they
+`list_medicines()` and `medicines()` take five filters besides `q`. Each is sent only when you set it, and they
 combine with each other and with `q`.
 
 - `generic`: medicines with that generic name, such as `"Paracetamol"`.
 - `form`: medicines in that dosage form, such as `"Tablet"`.
 - `manufacturer`: medicines of one manufacturer, by the integer ID, the `id` of a medicine's `manufacturer`.
+- `type`: one of `"allopathic"`, `"homoeopathic"`, `"herbal"`, `"ayurvedic"` or `"unani"`.
+- `dgda_listed`: `True` for medicines on a DGDA register, `False` for the rest.
 
 ```python
 for medicine in client.medicines(generic="Paracetamol", form="Tablet", manufacturer=7):
     print(medicine["id"], medicine["product_name"])
 ```
+
+`search()` takes `form`, `manufacturer`, `type` and `dgda_listed` too, with the same meaning, and `offset` to page
+through the matches. `limit` is 1 to 10 (default 10) and `offset` starts at 0.
+
+```python
+page_two = client.search("napa", limit=10, offset=10, type="allopathic", dgda_listed=True)
+```
+
+Every medicine has `display_brand`, the brand to show people. It is `brand` with the dosage form and strength
+removed, when its own fields already state them. It is the same as `brand` when nothing needed a change.
 
 ## Looking up many medicines
 
