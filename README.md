@@ -146,7 +146,7 @@ for maker in client.manufacturers(limit=10):
 
 medicine = client.get_medicine("MED-012933")
 
-maker = medicine["manufacturer"]  # the full manufacturer object, or None
+maker = medicine["manufacturer"]  # its id and name, or None
 
 if maker is not None:
     print(maker["id"], maker["name"])
