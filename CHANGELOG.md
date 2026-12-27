@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Docs: `daily_search_limit`: a free or test key reached its searches for the day. It is not retried.
+- Docs: the barcode call is in the list of methods, and the README says manufacturers.
+
 ## 0.5.0 (21 Dec, 2026)
 
 - `search()` takes `offset` to page through the matches, and the filters `form`, `manufacturer`, `type` and `dgda_listed`.
