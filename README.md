@@ -9,8 +9,9 @@ The official Python client for the Oushodh API.
 
 ## What Oushodh is
 
-Oushodh serves Bangladesh medicine data over a REST API: brands, generics, prices and makers. Make a key in the member
-portal at [app.oushodh.dev](https://app.oushodh.dev), and read the docs at [oushodh.dev/docs](https://oushodh.dev/docs).
+Oushodh serves Bangladesh medicine data over a REST API: brands, generics, prices and manufacturers. Make a key in the
+member portal at [app.oushodh.dev](https://app.oushodh.dev), and read the docs at
+[oushodh.dev/docs](https://oushodh.dev/docs).
 
 The SDK needs Python 3.10 or newer. Its one dependency is [httpx](https://www.python-httpx.org/). It has a sync
 client, `Oushodh`, and an async client, `AsyncOushodh`, and it is fully typed.
@@ -71,6 +72,7 @@ async with AsyncOushodh() as client:
 | `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines` | `Page` |
 | `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
 | `search(q, limit=, offset=, form=, manufacturer=, type=, dgda_listed=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
+| `search_by_barcode(code, limit=, offset=, expand=)` | `GET /v1/medicines/barcode` | `SearchResult` |
 | `get_medicine(ref)`                                   | `GET /v1/medicines/{ref}`      | `MedicineDetail`       |
 | `lookup_medicines(refs)`                              | `POST /v1/medicines/lookup`    | `LookupResult`         |
 | `list_manufacturers(limit=, cursor=, updated_since=)` | `GET /v1/manufacturers`        | `ManufacturerPage`     |
@@ -248,7 +250,7 @@ Match on the class or on `code`, never on `message`: the message is for people a
 | `PermissionDeniedError` | 403    | `plan_expired` or `plan_required`                                                     |
 | `NotFoundError`         | 404    | `not_found`                                                                           |
 | `OushodhError`          | 413    | `body_too_large`                                                                      |
-| `RateLimitError`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused` or `daily_limit` |
+| `RateLimitError`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `daily_search_limit`, `sweep_paused` or `daily_limit` |
 | `InternalServerError`   | 5xx    | `internal` or `busy` (503)                                                            |
 | `APIConnectionError`    | none   | none: the network failed                                                              |
 | `APITimeoutError`       | none   | none: the request timed out                                                           |
@@ -282,8 +284,9 @@ whole account. On a plan, a test app's keys run at 10 a minute and share the pla
   The client waits that long and tries again, up to `max_retries` times. After that it raises a `RateLimitError` with
   the seconds in `retry_after`.
 - The client retries only `rate_limited`. It raises a `RateLimitError` at once for `quota_exceeded`, `daily_page_limit`,
-  `sweep_paused` and `daily_limit`, and never sleeps on them. Their `Retry-After` runs to midnight in Bangladesh
-  (Asia/Dhaka) or to the end of the month, and `retry_after` holds those seconds. Stop the job and start again then.
+  `daily_search_limit`, `sweep_paused` and `daily_limit`, and never sleeps on them. Their `Retry-After` runs to midnight
+  in Bangladesh (Asia/Dhaka) or to the end of the month, and `retry_after` holds those seconds. Stop the job and start
+  again then.
 - After a `5xx`, a network error or a timeout, the client backs off and tries again, up to `max_retries` times. Each
   wait is about twice the last, with a random part, and at most 8 seconds.
 - The client never retries a `400`, `401`, `403`, `404` or `413`: the same request gets the same answer.

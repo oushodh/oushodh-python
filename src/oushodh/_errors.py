@@ -32,7 +32,9 @@ class NotFoundError(OushodhError):
 
 
 class RateLimitError(OushodhError):
-    """429 ``rate_limited``, ``quota_exceeded``, ``daily_page_limit``, ``sweep_paused`` or ``daily_limit``.
+    """429 ``rate_limited``, ``quota_exceeded`` or a daily code.
+
+    The daily codes: ``daily_page_limit``, ``daily_search_limit``, ``sweep_paused``, ``daily_limit``.
 
     Only ``rate_limited`` is retried. ``retry_after`` is in seconds.
     """
