@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
@@ -136,7 +137,7 @@ def test_medicines_passes_filters_on_every_page() -> None:
 def test_medicine_manufacturer_is_the_object() -> None:
     items = [medicine(1, manufacturer=manufacturer(7)), medicine(2, manufacturer=None)]
     recorder = Recorder(httpx.Response(200, json={"items": items, "next": None, "total": 2}))
-    first, second = make(recorder).list_medicines()["items"]
+    first, second = make(recorder).list_medicines(expand="manufacturer")["items"]
     maker = first["manufacturer"]
 
     assert maker is not None
@@ -297,11 +298,96 @@ def test_display_brand_is_present_null_or_absent() -> None:
     del absent["display_brand"]
     items = [medicine(1, display_brand="Napa"), medicine(2, display_brand=None), absent]
     recorder = Recorder(httpx.Response(200, json={"items": items, "total": 3}))
-    found = make(recorder).search("napa")["items"]
+    found = make(recorder).search("napa", view="full")["items"]
 
     assert found[0]["display_brand"] == "Napa"
     assert found[1]["display_brand"] is None
     assert "display_brand" not in found[2]
+
+
+CARD = {
+    "id": "MED-012933",
+    "uuid": "01a1ba6f-f4d6-7143-ac84-9376f520eef8",
+    "product_name": "Napa 500 mg Tablet",
+    "brand": "Napa",
+    "strength": "500 mg",
+    "dosage_form": "Tablet",
+    "generic_name": "Paracetamol",
+    "manufacturer": {"id": 7, "name": "Beximco Pharmaceuticals PLC."},
+    "price": 1.2,
+    "price_per": "unit",
+    "product_image": None,
+    "last_updated": "2026-11-09T15:27:34Z",
+}
+
+
+def test_lists_and_search_give_cards_as_sent() -> None:
+    recorder = Recorder(*[httpx.Response(200, json={"items": [CARD], "next": None, "total": 1}) for _ in range(2)])
+    client = make(recorder)
+    listed: list[oushodh.MedicineCard] = list(client.medicines())
+    found: oushodh.SearchResult = client.search("napa")
+    maker = found["items"][0]["manufacturer"]
+
+    assert listed == [CARD]
+    assert found["items"] == [CARD]
+    assert maker is not None
+    assert maker.get("dgda_listed") is None
+    assert maker.get("medicines") is None
+    assert "view" not in recorder.requests[0].url.params
+
+
+def test_view_and_expand_are_sent_and_typed() -> None:
+    page = {"items": [medicine(1, manufacturer=manufacturer(7))], "next": None, "total": 1}
+    makers = {"items": [manufacturer(7)], "next": None, "total": 1}
+    recorder = Recorder(
+        *[httpx.Response(200, json=page) for _ in range(3)],
+        *[httpx.Response(200, json=makers) for _ in range(2)],
+        httpx.Response(200, json=medicine(1, monograph=None)),
+        httpx.Response(200, json={"items": []}),
+    )
+    client = make(recorder)
+    listed: oushodh.FullPage = client.list_medicines(view="full", expand="manufacturer")
+    every: list[oushodh.Medicine] = list(client.medicines(view="full", expand="manufacturer"))
+    found: oushodh.FullSearchResult = client.search("napa", view="full", expand="manufacturer")
+    companies: oushodh.FullManufacturerPage = client.list_manufacturers(view="full")
+    all_companies: list[oushodh.Manufacturer] = list(client.manufacturers(view="full"))
+
+    client.get_medicine("MED-000001", expand="manufacturer")
+    client.lookup_medicines(["MED-000001"], expand="manufacturer")
+
+    assert listed["items"][0]["prices"]["currency"] == "BDT"
+    assert (len(every), found["total"], companies["total"], len(all_companies)) == (1, 1, 1, 1)
+    assert [dict(r.url.params) for r in recorder.requests] == [
+        {"view": "full", "expand": "manufacturer"},
+        {"view": "full", "expand": "manufacturer"},
+        {"q": "napa", "view": "full", "expand": "manufacturer"},
+        {"view": "full"},
+        {"view": "full"},
+        {"expand": "manufacturer"},
+        {"expand": "manufacturer"},
+    ]
+
+
+def test_async_view_and_expand_are_sent() -> None:
+    page = {"items": [medicine(1)], "next": None, "total": 1}
+    recorder = Recorder(*[httpx.Response(200, json=page) for _ in range(2)], httpx.Response(200, json={"items": []}))
+
+    async def run() -> None:
+        client = make_async(recorder)
+        every: list[oushodh.Medicine] = [m async for m in client.medicines(view="full")]
+        found: oushodh.FullSearchResult = await client.search("napa", view="full")
+
+        await client.lookup_medicines(["MED-000001"], expand="manufacturer")
+
+        assert (len(every), found["total"]) == (1, 1)
+
+    asyncio.run(run())
+
+    assert [dict(r.url.params) for r in recorder.requests] == [
+        {"view": "full"},
+        {"q": "napa", "view": "full"},
+        {"expand": "manufacturer"},
+    ]
 
 
 def test_search_by_barcode_query() -> None:

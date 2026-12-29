@@ -5,7 +5,7 @@ import os
 import time
 from collections.abc import AsyncIterator, Iterator
 from types import TracebackType
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, overload
 from urllib.parse import quote
 
 import httpx
@@ -13,10 +13,15 @@ import httpx
 from ._errors import OushodhError
 from ._http import Since, api_error, connection_error, drop_none, list_params, manufacturer_params, retry_delay
 from ._models import (
+    FullManufacturerPage,
+    FullPage,
+    FullSearchResult,
     LookupResult,
     Manufacturer,
+    ManufacturerCard,
     ManufacturerPage,
     Medicine,
+    MedicineCard,
     MedicineDetail,
     MedicineType,
     Meta,
@@ -28,6 +33,9 @@ from ._version import __version__
 DEFAULT_BASE_URL = "https://api.oushodh.dev"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_MAX_RETRIES = 2
+
+Expand = Literal["manufacturer"]
+View = Literal["card", "full"]
 
 
 class _BaseClient:
@@ -98,6 +106,7 @@ class Oushodh(_BaseClient):
     def meta(self) -> Meta:
         return cast(Meta, self._get("/v1/meta").json())
 
+    @overload
     def list_medicines(
         self,
         *,
@@ -110,10 +119,81 @@ class Oushodh(_BaseClient):
         manufacturer: int | None = None,
         type: MedicineType | None = None,
         dgda_listed: bool | None = None,
-    ) -> Page:
-        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed)
+        view: Literal["card"] | None = None,
+        expand: Expand | None = None,
+    ) -> Page: ...
+
+    @overload
+    def list_medicines(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["full"],
+        expand: Expand | None = None,
+    ) -> FullPage: ...
+
+    def list_medicines(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: View | None = None,
+        expand: Expand | None = None,
+    ) -> Page | FullPage:
+        """One page of medicines: short records, or whole ones with ``view="full"`` on a paid plan."""
+
+        params = list_params(
+            limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed, view, expand
+        )
 
         return cast(Page, self._get("/v1/medicines", params).json())
+
+    @overload
+    def medicines(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["card"] | None = None,
+        expand: Expand | None = None,
+    ) -> Iterator[MedicineCard]: ...
+
+    @overload
+    def medicines(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["full"],
+        expand: Expand | None = None,
+    ) -> Iterator[Medicine]: ...
 
     def medicines(
         self,
@@ -126,29 +206,54 @@ class Oushodh(_BaseClient):
         manufacturer: int | None = None,
         type: MedicineType | None = None,
         dgda_listed: bool | None = None,
-    ) -> Iterator[Medicine]:
-        """Every medicine, page after page to the end."""
+        view: View | None = None,
+        expand: Expand | None = None,
+    ) -> Iterator[MedicineCard]:
+        """Every medicine, page after page to the end: short records, or whole ones with ``view="full"``."""
 
         cursor: str | None = None
 
         while True:
-            page = self.list_medicines(
-                limit=limit,
-                cursor=cursor,
-                updated_since=updated_since,
-                q=q,
-                generic=generic,
-                form=form,
-                manufacturer=manufacturer,
-                type=type,
-                dgda_listed=dgda_listed,
+            params = list_params(
+                limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed, view, expand
             )
+            page = cast(Page, self._get("/v1/medicines", params).json())
 
             yield from page["items"]
             cursor = page["next"]
 
             if cursor is None:
                 return
+
+    @overload
+    def search(
+        self,
+        q: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["card"] | None = None,
+        expand: Expand | None = None,
+    ) -> SearchResult: ...
+
+    @overload
+    def search(
+        self,
+        q: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["full"],
+        expand: Expand | None = None,
+    ) -> FullSearchResult: ...
 
     def search(
         self,
@@ -160,7 +265,11 @@ class Oushodh(_BaseClient):
         manufacturer: int | None = None,
         type: MedicineType | None = None,
         dgda_listed: bool | None = None,
-    ) -> SearchResult:
+        view: View | None = None,
+        expand: Expand | None = None,
+    ) -> SearchResult | FullSearchResult:
+        """The best matches first: short records, or whole ones with ``view="full"`` on a paid plan."""
+
         params = drop_none(
             {
                 "q": q,
@@ -170,6 +279,8 @@ class Oushodh(_BaseClient):
                 "manufacturer": manufacturer,
                 "type": type,
                 "dgda_listed": dgda_listed,
+                "view": view,
+                "expand": expand,
             }
         )
 
@@ -181,35 +292,92 @@ class Oushodh(_BaseClient):
         *,
         limit: int | None = None,
         offset: int | None = None,
-        expand: Literal["manufacturer"] | None = None,
-    ) -> SearchResult:
-        """Find exact GTIN matches; the API validates the check digit and returns reviewed package matches only."""
+        expand: Expand | None = None,
+    ) -> FullSearchResult:
+        """Find exact GTIN matches; the API validates the check digit and gives reviewed package matches only."""
         params = drop_none({"code": code, "limit": limit, "offset": offset, "expand": expand})
 
-        return cast(SearchResult, self._get("/v1/medicines/barcode", params).json())
+        return cast(FullSearchResult, self._get("/v1/medicines/barcode", params).json())
 
-    def get_medicine(self, ref: str) -> MedicineDetail:
-        return cast(MedicineDetail, self._get(f"/v1/medicines/{quote(ref, safe='')}").json())
+    def get_medicine(self, ref: str, *, expand: Expand | None = None) -> MedicineDetail:
+        return cast(
+            MedicineDetail, self._get(f"/v1/medicines/{quote(ref, safe='')}", drop_none({"expand": expand})).json()
+        )
 
-    def lookup_medicines(self, refs: list[str]) -> LookupResult:
+    def lookup_medicines(self, refs: list[str], *, expand: Expand | None = None) -> LookupResult:
         """Up to 10 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
 
-        return cast(LookupResult, self._request("POST", "/v1/medicines/lookup", json={"refs": refs}).json())
+        params = drop_none({"expand": expand})
+        response = self._request("POST", "/v1/medicines/lookup", params, json={"refs": refs})
+
+        return cast(LookupResult, response.json())
+
+    @overload
+    def list_manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        view: Literal["card"] | None = None,
+    ) -> ManufacturerPage: ...
+
+    @overload
+    def list_manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        view: Literal["full"],
+    ) -> FullManufacturerPage: ...
 
     def list_manufacturers(
-        self, *, limit: int | None = None, cursor: str | None = None, updated_since: Since | None = None
-    ) -> ManufacturerPage:
-        params = manufacturer_params(limit, cursor, updated_since)
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        view: View | None = None,
+    ) -> ManufacturerPage | FullManufacturerPage:
+        """One page of manufacturers: short records, or whole ones with ``view="full"`` on a paid plan."""
+
+        params = manufacturer_params(limit, cursor, updated_since, view)
 
         return cast(ManufacturerPage, self._get("/v1/manufacturers", params).json())
 
-    def manufacturers(self, *, limit: int | None = None, updated_since: Since | None = None) -> Iterator[Manufacturer]:
-        """Every manufacturer, page after page to the end."""
+    @overload
+    def manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        view: Literal["card"] | None = None,
+    ) -> Iterator[ManufacturerCard]: ...
+
+    @overload
+    def manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        view: Literal["full"],
+    ) -> Iterator[Manufacturer]: ...
+
+    def manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        view: View | None = None,
+    ) -> Iterator[ManufacturerCard]:
+        """Every manufacturer, page after page to the end: short records, or whole ones with ``view="full"``."""
 
         cursor: str | None = None
 
         while True:
-            page = self.list_manufacturers(limit=limit, cursor=cursor, updated_since=updated_since)
+            params = manufacturer_params(limit, cursor, updated_since, view)
+            page = cast(ManufacturerPage, self._get("/v1/manufacturers", params).json())
 
             yield from page["items"]
             cursor = page["next"]
@@ -285,6 +453,7 @@ class AsyncOushodh(_BaseClient):
     async def meta(self) -> Meta:
         return cast(Meta, (await self._get("/v1/meta")).json())
 
+    @overload
     async def list_medicines(
         self,
         *,
@@ -297,10 +466,81 @@ class AsyncOushodh(_BaseClient):
         manufacturer: int | None = None,
         type: MedicineType | None = None,
         dgda_listed: bool | None = None,
-    ) -> Page:
-        params = list_params(limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed)
+        view: Literal["card"] | None = None,
+        expand: Expand | None = None,
+    ) -> Page: ...
+
+    @overload
+    async def list_medicines(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["full"],
+        expand: Expand | None = None,
+    ) -> FullPage: ...
+
+    async def list_medicines(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: View | None = None,
+        expand: Expand | None = None,
+    ) -> Page | FullPage:
+        """One page of medicines: short records, or whole ones with ``view="full"`` on a paid plan."""
+
+        params = list_params(
+            limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed, view, expand
+        )
 
         return cast(Page, (await self._get("/v1/medicines", params)).json())
+
+    @overload
+    def medicines(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["card"] | None = None,
+        expand: Expand | None = None,
+    ) -> AsyncIterator[MedicineCard]: ...
+
+    @overload
+    def medicines(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        q: str | None = None,
+        generic: str | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["full"],
+        expand: Expand | None = None,
+    ) -> AsyncIterator[Medicine]: ...
 
     async def medicines(
         self,
@@ -313,23 +553,18 @@ class AsyncOushodh(_BaseClient):
         manufacturer: int | None = None,
         type: MedicineType | None = None,
         dgda_listed: bool | None = None,
-    ) -> AsyncIterator[Medicine]:
-        """Every medicine, page after page to the end."""
+        view: View | None = None,
+        expand: Expand | None = None,
+    ) -> AsyncIterator[MedicineCard]:
+        """Every medicine, page after page to the end: short records, or whole ones with ``view="full"``."""
 
         cursor: str | None = None
 
         while True:
-            page = await self.list_medicines(
-                limit=limit,
-                cursor=cursor,
-                updated_since=updated_since,
-                q=q,
-                generic=generic,
-                form=form,
-                manufacturer=manufacturer,
-                type=type,
-                dgda_listed=dgda_listed,
+            params = list_params(
+                limit, cursor, updated_since, q, generic, form, manufacturer, type, dgda_listed, view, expand
             )
+            page = cast(Page, (await self._get("/v1/medicines", params)).json())
 
             for item in page["items"]:
                 yield item
@@ -338,6 +573,36 @@ class AsyncOushodh(_BaseClient):
 
             if cursor is None:
                 return
+
+    @overload
+    async def search(
+        self,
+        q: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["card"] | None = None,
+        expand: Expand | None = None,
+    ) -> SearchResult: ...
+
+    @overload
+    async def search(
+        self,
+        q: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        form: str | None = None,
+        manufacturer: int | None = None,
+        type: MedicineType | None = None,
+        dgda_listed: bool | None = None,
+        view: Literal["full"],
+        expand: Expand | None = None,
+    ) -> FullSearchResult: ...
 
     async def search(
         self,
@@ -349,7 +614,11 @@ class AsyncOushodh(_BaseClient):
         manufacturer: int | None = None,
         type: MedicineType | None = None,
         dgda_listed: bool | None = None,
-    ) -> SearchResult:
+        view: View | None = None,
+        expand: Expand | None = None,
+    ) -> SearchResult | FullSearchResult:
+        """The best matches first: short records, or whole ones with ``view="full"`` on a paid plan."""
+
         params = drop_none(
             {
                 "q": q,
@@ -359,6 +628,8 @@ class AsyncOushodh(_BaseClient):
                 "manufacturer": manufacturer,
                 "type": type,
                 "dgda_listed": dgda_listed,
+                "view": view,
+                "expand": expand,
             }
         )
 
@@ -370,37 +641,93 @@ class AsyncOushodh(_BaseClient):
         *,
         limit: int | None = None,
         offset: int | None = None,
-        expand: Literal["manufacturer"] | None = None,
-    ) -> SearchResult:
-        """Find exact GTIN matches; the API validates the check digit and returns reviewed package matches only."""
+        expand: Expand | None = None,
+    ) -> FullSearchResult:
+        """Find exact GTIN matches; the API validates the check digit and gives reviewed package matches only."""
         params = drop_none({"code": code, "limit": limit, "offset": offset, "expand": expand})
 
-        return cast(SearchResult, (await self._get("/v1/medicines/barcode", params)).json())
+        return cast(FullSearchResult, (await self._get("/v1/medicines/barcode", params)).json())
 
-    async def get_medicine(self, ref: str) -> MedicineDetail:
-        return cast(MedicineDetail, (await self._get(f"/v1/medicines/{quote(ref, safe='')}")).json())
+    async def get_medicine(self, ref: str, *, expand: Expand | None = None) -> MedicineDetail:
+        return cast(
+            MedicineDetail,
+            (await self._get(f"/v1/medicines/{quote(ref, safe='')}", drop_none({"expand": expand}))).json(),
+        )
 
-    async def lookup_medicines(self, refs: list[str]) -> LookupResult:
+    async def lookup_medicines(self, refs: list[str], *, expand: Expand | None = None) -> LookupResult:
         """Up to 10 medicines by ID, UUID or old ID, in the order sent. Each ref counts as one request."""
 
-        return cast(LookupResult, (await self._request("POST", "/v1/medicines/lookup", json={"refs": refs})).json())
+        params = drop_none({"expand": expand})
+        response = await self._request("POST", "/v1/medicines/lookup", params, json={"refs": refs})
+
+        return cast(LookupResult, response.json())
+
+    @overload
+    async def list_manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        view: Literal["card"] | None = None,
+    ) -> ManufacturerPage: ...
+
+    @overload
+    async def list_manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        view: Literal["full"],
+    ) -> FullManufacturerPage: ...
 
     async def list_manufacturers(
-        self, *, limit: int | None = None, cursor: str | None = None, updated_since: Since | None = None
-    ) -> ManufacturerPage:
-        params = manufacturer_params(limit, cursor, updated_since)
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        updated_since: Since | None = None,
+        view: View | None = None,
+    ) -> ManufacturerPage | FullManufacturerPage:
+        """One page of manufacturers: short records, or whole ones with ``view="full"`` on a paid plan."""
+
+        params = manufacturer_params(limit, cursor, updated_since, view)
 
         return cast(ManufacturerPage, (await self._get("/v1/manufacturers", params)).json())
 
+    @overload
+    def manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        view: Literal["card"] | None = None,
+    ) -> AsyncIterator[ManufacturerCard]: ...
+
+    @overload
+    def manufacturers(
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        view: Literal["full"],
+    ) -> AsyncIterator[Manufacturer]: ...
+
     async def manufacturers(
-        self, *, limit: int | None = None, updated_since: Since | None = None
-    ) -> AsyncIterator[Manufacturer]:
-        """Every manufacturer, page after page to the end."""
+        self,
+        *,
+        limit: int | None = None,
+        updated_since: Since | None = None,
+        view: View | None = None,
+    ) -> AsyncIterator[ManufacturerCard]:
+        """Every manufacturer, page after page to the end: short records, or whole ones with ``view="full"``."""
 
         cursor: str | None = None
 
         while True:
-            page = await self.list_manufacturers(limit=limit, cursor=cursor, updated_since=updated_since)
+            params = manufacturer_params(limit, cursor, updated_since, view)
+            page = cast(ManufacturerPage, (await self._get("/v1/manufacturers", params)).json())
 
             for item in page["items"]:
                 yield item
