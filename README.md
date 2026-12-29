@@ -66,20 +66,20 @@ async with AsyncOushodh() as client:
         print(medicine["id"])
 ```
 
-| Method                                                | Route                          | Returns                |
-| ----------------------------------------------------- | ------------------------------ | ---------------------- |
-| `meta()`                                              | `GET /v1/meta`                 | `Meta`                 |
-| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines` | `Page` |
-| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=)` | `GET /v1/medicines`, each page | an iterator of `Medicine` |
-| `search(q, limit=, offset=, form=, manufacturer=, type=, dgda_listed=)`                                   | `GET /v1/medicines/search`     | `SearchResult`         |
-| `search_by_barcode(code, limit=, offset=, expand=)` | `GET /v1/medicines/barcode` | `SearchResult` |
-| `get_medicine(ref)`                                   | `GET /v1/medicines/{ref}`      | `MedicineDetail`       |
-| `lookup_medicines(refs)`                              | `POST /v1/medicines/lookup`    | `LookupResult`         |
-| `list_manufacturers(limit=, cursor=, updated_since=)` | `GET /v1/manufacturers`        | `ManufacturerPage`     |
-| `manufacturers(limit=, updated_since=)`               | `GET /v1/manufacturers`, each page | an iterator of `Manufacturer` |
-| `get_manufacturer(id)`                                | `GET /v1/manufacturers/{id}`   | `Manufacturer`         |
-| `image_url(file)`                                     | none                           | the picture's address  |
-| `get_image(file)`                                     | `GET /v1/images/{file}`        | the picture's bytes    |
+| Method                                                                                                                     | Route                              | Returns                           |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------- |
+| `meta()`                                                                                                                   | `GET /v1/meta`                     | `Meta`                            |
+| `list_medicines(limit=, cursor=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=, view=, expand=)` | `GET /v1/medicines`                | `Page`                            |
+| `medicines(limit=, updated_since=, q=, generic=, form=, manufacturer=, type=, dgda_listed=, view=, expand=)`               | `GET /v1/medicines`, each page     | an iterator of `MedicineCard`     |
+| `search(q, limit=, offset=, form=, manufacturer=, type=, dgda_listed=, view=, expand=)`                                    | `GET /v1/medicines/search`         | `SearchResult`                    |
+| `search_by_barcode(code, limit=, offset=, expand=)`                                                                        | `GET /v1/medicines/barcode`        | `FullSearchResult`                |
+| `get_medicine(ref, expand=)`                                                                                               | `GET /v1/medicines/{ref}`          | `MedicineDetail`                  |
+| `lookup_medicines(refs, expand=)`                                                                                          | `POST /v1/medicines/lookup`        | `LookupResult`                    |
+| `list_manufacturers(limit=, cursor=, updated_since=, view=)`                                                               | `GET /v1/manufacturers`            | `ManufacturerPage`                |
+| `manufacturers(limit=, updated_since=, view=)`                                                                             | `GET /v1/manufacturers`, each page | an iterator of `ManufacturerCard` |
+| `get_manufacturer(id)`                                                                                                     | `GET /v1/manufacturers/{id}`       | `Manufacturer`                    |
+| `image_url(file)`                                                                                                          | none                               | the picture's address             |
+| `get_image(file)`                                                                                                          | `GET /v1/images/{file}`            | the picture's bytes               |
 
 `meta()` names your account and counts the medicines your plan reads. Call it to check that a key works.
 
@@ -88,6 +88,26 @@ ID, and its `monograph`.
 
 Every model is a typed dict, so it is a plain `dict` at run time, with the API's field names. A value no source gives
 is `None`. Fields the API adds later are kept in the dict.
+
+## Short and whole records
+
+Lists and name search give a short record for each medicine, a `MedicineCard`: `id`, `uuid`, `product_name`, `brand`,
+`strength`, `dosage_form`, `generic_name`, `manufacturer`, `price`, `price_per`, `product_image` and `last_updated`.
+Manufacturer lists give a `ManufacturerCard`: `id`, `name`, `medicine_type`, `medicines` and `updated_at`.
+
+`get_medicine()`, `lookup_medicines()`, `search_by_barcode()` and `get_manufacturer()` give the whole record. On a paid
+plan, `view="full"` gives whole records on lists and search too, typed as `Medicine` or `Manufacturer`:
+
+```python
+page = client.list_medicines(view="full")
+
+for medicine in page["items"]:
+    print(medicine["product_name"], medicine["prices"]["packs"])
+```
+
+A medicine's `manufacturer` holds its `id` and `name`, or is `None` when the medicine has none on record. On a paid
+plan, `expand="manufacturer"` puts the whole manufacturer there. Without it, the other keys are missing: read them with
+`.get()`.
 
 ## Filters
 
@@ -112,7 +132,7 @@ through the matches. `limit` is 1 to 10 (default 10) and `offset` starts at 0.
 page_two = client.search("napa", limit=10, offset=10, type="allopathic", dgda_listed=True)
 ```
 
-Every medicine has `display_brand`, the brand to show people. It is `brand` with the dosage form and strength
+A whole record has `display_brand`, the brand to show people. It is `brand` with the dosage form and strength
 removed, when its own fields already state them. It is the same as `brand` when nothing needed a change.
 
 ## Looking up many medicines
@@ -141,15 +161,15 @@ ID order. It pages like `list_medicines()`, and `manufacturers()` follows `next`
 it does for medicines. `get_manufacturer(id)` returns one, and raises a `NotFoundError` for an unknown ID.
 
 ```python
-for maker in client.manufacturers(limit=10):
-    print(maker["id"], maker["name"], maker["medicines"])
+for manufacturer in client.manufacturers(limit=10):
+    print(manufacturer["id"], manufacturer["name"], manufacturer["medicines"])
 
 medicine = client.get_medicine("MED-012933")
 
-maker = medicine["manufacturer"]  # its id and name, or None
+manufacturer = medicine["manufacturer"]  # its id and name, or None
 
-if maker is not None:
-    print(maker["id"], maker["name"])
+if manufacturer is not None:
+    print(manufacturer["id"], manufacturer["name"])
 ```
 
 `name` is the name as the DGDA register spells it. `names` lists linked divisions and other spellings, each with a
@@ -215,6 +235,7 @@ save_last_sync(since)
 
 - `updated_since` takes a string such as `2026-11-08T09:30:00Z`, or a `datetime` with a timezone. The client sends a
   `datetime` in UTC, to the whole second. A `datetime` with no timezone raises a `ValueError`.
+- The loop saves short records. To keep whole ones, add `view="full"` on a paid plan.
 - "At or after" means a change in the same second is never missed. The medicine that set the time comes back once
   more, so save by `uuid`.
 - Store `uuid` as the key: it never changes. Show `id` to people.
@@ -222,9 +243,9 @@ save_last_sync(since)
 
 ## Images
 
-`product_image` is the address of the medicine's picture, or `None`. `images` lists every picture, `product_image`
-first. An address under `/v1/images/` is a copy Oushodh keeps. It needs no key, so an `<img>` tag can show it, and it
-never changes. Any other address belongs to the source, and it can move or be removed.
+`product_image` is the address of the medicine's picture, or `None`. On a whole record, `images` lists every
+picture, `product_image` first. An address under `/v1/images/` is a copy Oushodh keeps. It needs no key, so an `<img>`
+tag can show it, and it never changes. Any other address belongs to the source, and it can move or be removed.
 
 `get_image()` takes the file name, not the whole address, and sends no key:
 
@@ -243,17 +264,17 @@ if url and url.startswith(client.image_url("")):
 Every error is an `OushodhError`. It has `status` (the HTTP status), `code` (the API's error code) and `message`.
 Match on the class or on `code`, never on `message`: the message is for people and may change.
 
-| Class                   | Status | `code`                                                                                |
-| ----------------------- | ------ | ------------------------------------------------------------------------------------- |
-| `BadRequestError`       | 400    | `bad_request` or `invalid_cursor`                                                     |
-| `AuthenticationError`   | 401    | `unauthorized`                                                                        |
-| `PermissionDeniedError` | 403    | `plan_expired` or `plan_required`                                                     |
-| `NotFoundError`         | 404    | `not_found`                                                                           |
-| `OushodhError`          | 413    | `body_too_large`                                                                      |
+| Class                   | Status | `code`                                                                                                      |
+| ----------------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `BadRequestError`       | 400    | `bad_request` or `invalid_cursor`                                                                           |
+| `AuthenticationError`   | 401    | `unauthorized`                                                                                              |
+| `PermissionDeniedError` | 403    | `plan_expired` or `plan_required`                                                                           |
+| `NotFoundError`         | 404    | `not_found`                                                                                                 |
+| `OushodhError`          | 413    | `body_too_large`                                                                                            |
 | `RateLimitError`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `daily_search_limit`, `sweep_paused` or `daily_limit` |
-| `InternalServerError`   | 5xx    | `internal` or `busy` (503)                                                            |
-| `APIConnectionError`    | none   | none: the network failed                                                              |
-| `APITimeoutError`       | none   | none: the request timed out                                                           |
+| `InternalServerError`   | 5xx    | `internal` or `busy` (503)                                                                                  |
+| `APIConnectionError`    | none   | none: the network failed                                                                                    |
+| `APITimeoutError`       | none   | none: the request timed out                                                                                 |
 
 `APITimeoutError` is an `APIConnectionError`. Both have `status` and `code` set to `None`. When an error body is not
 JSON, `code` is `None` and the message is `HTTP <status>`. The key never appears in an error message.
@@ -303,7 +324,8 @@ over it gets `403 app_limit`.
 A `403 plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test
 apps only. The client raises a `PermissionDeniedError` with `code` `plan_expired`.
 
-A `403 plan_required` means a free account asked for the manufacturer endpoints or `expand=manufacturer`.
+A `403 plan_required` means a free account asked for the manufacturer endpoints, `view="full"` or
+`expand="manufacturer"`.
 
 ## Configuration
 
@@ -313,13 +335,13 @@ Pass options to the client as keyword arguments:
 client = Oushodh("oush_...", timeout=10.0, max_retries=3)
 ```
 
-| Option        | Default                   | What it does                                                         |
-| ------------- | ------------------------- | -------------------------------------------------------------------- |
-| `api_key`     | `OUSHODH_API_KEY`         | Your API key.                                                        |
-| `base_url`    | `https://api.oushodh.dev` | Where the API is.                                                    |
-| `timeout`     | `30.0`                    | Seconds to wait for each request.                                    |
-| `max_retries` | `2`                       | Retries after a `429 rate_limited`, a `5xx` or a network error.      |
-| `http_client` | a new `httpx.Client`      | Your own `httpx.Client` (`httpx.AsyncClient` for `AsyncOushodh`).    |
+| Option        | Default                   | What it does                                                      |
+| ------------- | ------------------------- | ----------------------------------------------------------------- |
+| `api_key`     | `OUSHODH_API_KEY`         | Your API key.                                                     |
+| `base_url`    | `https://api.oushodh.dev` | Where the API is.                                                 |
+| `timeout`     | `30.0`                    | Seconds to wait for each request.                                 |
+| `max_retries` | `2`                       | Retries after a `429 rate_limited`, a `5xx` or a network error.   |
+| `http_client` | a new `httpx.Client`      | Your own `httpx.Client` (`httpx.AsyncClient` for `AsyncOushodh`). |
 
 In your own tests, pass an `httpx.Client` with a mock transport, so no request leaves your machine:
 

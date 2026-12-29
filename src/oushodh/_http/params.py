@@ -12,10 +12,12 @@ def drop_none(params: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in params.items() if value is not None}
 
 
-def manufacturer_params(limit: int | None, cursor: str | None, updated_since: Since | None) -> dict[str, Any]:
+def manufacturer_params(
+    limit: int | None, cursor: str | None, updated_since: Since | None, view: str | None = None
+) -> dict[str, Any]:
     since = format_since(updated_since) if updated_since is not None else None
 
-    return drop_none({"limit": limit, "cursor": cursor, "updated_since": since})
+    return drop_none({"limit": limit, "cursor": cursor, "updated_since": since, "view": view})
 
 
 def list_params(
@@ -28,6 +30,8 @@ def list_params(
     manufacturer: int | None = None,
     type: str | None = None,
     dgda_listed: bool | None = None,
+    view: str | None = None,
+    expand: str | None = None,
 ) -> dict[str, Any]:
     filters = {
         "q": q,
@@ -36,9 +40,10 @@ def list_params(
         "manufacturer": manufacturer,
         "type": type,
         "dgda_listed": dgda_listed,
+        "expand": expand,
     }
 
-    return {**manufacturer_params(limit, cursor, updated_since), **drop_none(filters)}
+    return {**manufacturer_params(limit, cursor, updated_since, view), **drop_none(filters)}
 
 
 def format_since(value: Since) -> str:

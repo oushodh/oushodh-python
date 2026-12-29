@@ -1,9 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (29 Dec, 2026)
 
+- **Breaking:** `list_medicines()`, `medicines()` and `search()` give a short record, `MedicineCard`, for each medicine.
+  `list_manufacturers()` and `manufacturers()` give a `ManufacturerCard`.
+- **Breaking:** a medicine's `manufacturer` is a `MedicineManufacturer`: `id` and `name` are always there, and every
+  other key only with `expand="manufacturer"`.
+- `view="full"` on those calls gives the whole `Medicine` or `Manufacturer`, on a paid plan. The pages are typed as
+  `FullPage`, `FullSearchResult` and `FullManufacturerPage`.
+- `expand="manufacturer"` on the medicine lists, `search()`, `get_medicine()` and `lookup_medicines()`, on a paid plan.
+- `get_medicine()`, `lookup_medicines()` and `search_by_barcode()` still give whole records on every plan.
 - Docs: `daily_search_limit`: a free or test key reached its searches for the day. It is not retried.
 - Docs: the barcode call is in the list of methods, and the README says manufacturers.
+
+How to upgrade: `brand`, `strength`, `dosage_form`, `price`, `price_per`, `product_image` and the IDs are on the card.
+For more, call `get_medicine(uuid)`, or pass `view="full"` on a paid plan.
 
 ## 0.5.0 (21 Dec, 2026)
 
